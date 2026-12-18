@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mindra – know what you're about to forget</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script>try{var t=localStorage.getItem('mindra-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#map" aria-label="Mindra home">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" fill="#19B5A0"/><rect x="17" y="1" width="12" height="12" rx="3" fill="#F6DE8B"/><rect x="1" y="17" width="12" height="12" rx="3" fill="#F58B3C"/><rect x="17" y="17" width="12" height="12" rx="3" fill="#B5123F"/></svg>
+    <span>Mindra</span>
+  </a>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="map">Knowledge map</button>
+    <button role="tab" data-tab="check">Check a concept</button>
+    <button role="tab" data-tab="plan">Study plan</button>
+    <button role="tab" data-tab="model">How it works</button>
+  </nav>
+  <button id="theme" class="icon-btn" aria-label="Switch light or dark theme" title="Switch theme">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
+</header>
+
+<main id="app">
+  <div id="learnerbar" class="learnerbar">
+    <label for="learner">Learner</label>
+    <select id="learner"></select>
+    <button id="openUpload" class="btn ghost">Use my own data</button>
+    <span id="learnerNote" class="muted small"></span>
+  </div>
+
+  <!-- KNOWLEDGE MAP -->
+  <section id="tab-map" class="tabpane" hidden>
+    <div id="help" class="help" hidden>
+      <p><b>How to use this page</b></p>
+      <ol><li>Drag the slider to look ahead in time.</li><li>Click any tile to see why it is fading.</li><li>Press “Mark as revised” to see how much a revision helps.</li></ol>
+      <button id="helpClose" class="btn ghost small">Got it</button>
+    </div>
+    <div class="hero">
+      <div>
+        <h1 id="mapHeadline">What will you have forgotten?</h1>
+        <p id="mapSub" class="lede"></p>
+      </div>
+      <div class="spark-wrap"><svg id="spark" viewBox="0 0 240 64" role="img" aria-label="Number of concepts likely forgotten over the next 60 days"></svg><span class="muted small">Concepts likely forgotten, day by day</span></div>
+    </div>
+    <div class="timebar panel">
+      <button id="play" class="btn" aria-label="Play the next 60 days">▶ Play</button>
+      <div class="slider">
+        <input id="day" type="range" min="0" max="60" value="0" aria-label="Days from today">
+        <div class="ticks"><span>Today</span><span>+15 days</span><span>+30 days</span><span>+45 days</span><span>+60 days</span></div>
+      </div>
+      <div class="legend" aria-hidden="true"><span>Safe</span><i></i><span>Forgotten</span></div>
+    </div>
+    <div class="mapgrid">
+      <div id="tiles" class="panel map"></div>
+      <aside class="side">
+        <div id="detail" class="panel"></div>
+        <div class="panel"><h2>Revise first</h2><p class="muted small" id="reviseSub"></p><ol id="reviseList" class="revise"></ol></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- CHECK A CONCEPT -->
+  <section id="tab-check" class="tabpane" hidden>
+    <div class="hero single"><div><h1>Check one concept</h1><p class="lede">Tell Mindra how you learned something. It tells you how likely you are to forget it, and when.</p></div></div>
+    <div class="checkgrid">
+      <form id="checkForm" class="panel form" autocomplete="off">
+        <label class="field"><span>Concept</span>
+          <select id="f_concept"></select></label>
+        <div class="field"><span>Difficulty</span>
+          <div class="seg" id="f_diff" role="radiogroup" aria-label="Difficulty"><button type="button" data-v="Easy">Easy</button><button type="button" data-v="Medium">Medium</button><button type="button" data-v="Hard">Hard</button></div></div>
+        <div class="field"><span>How did you study it?</span>
+          <div class="seg" id="f_mode" role="radiogroup" aria-label="Study mode"><button type="button" data-v="Practice">Practice</button><button type="button" data-v="Video">Video</button><button type="button" data-v="Reading">Reading</button></div></div>
+        <label class="field range"><span>Your average score <b id="o_score"></b></span><input id="f_score" type="range" min="0" max="100" value="65"></label>
+        <label class="field range"><span>Learned how many days ago? <b id="o_dl"></b></span><input id="f_dl" type="range" min="1" max="90" value="21"></label>
+        <div class="field"><span>Times you revised it</span>
+          <div class="stepper"><button type="button" id="revDown" aria-label="Fewer revisions">−</button><b id="o_rev">0</b><button type="button" id="revUp" aria-label="More revisions">+</button></div></div>
+        <label class="field range" id="lrField"><span>Last revised how many days ago? <b id="o_lr"></b></span><input id="f_lr" type="range" min="0" max="90" value="21"></label>
+        <details class="adv"><summary>More details (optional)</summary>
+          <label class="field range"><span>Attempts while learning <b id="o_att"></b></span><input id="f_att" type="range" min="1" max="10" value="2"></label>
+          <label class="field range"><span>Hints you used <b id="o_hint"></b></span><input id="f_hint" type="range" min="0" max="10" value="1"></label>
+        </details>
+      </form>
+      <div class="panel result" id="checkResult" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- STUDY PLAN -->
+  <section id="tab-plan" class="tabpane" hidden>
+    <div class="hero single"><div><h1>Your study plan</h1><p class="lede" id="planSub"></p></div></div>
+    <div class="panel planctl">
+      <label class="field range"><span>Concepts I can revise today <b id="o_k"></b></span><input id="p_k" type="range" min="1" max="10" value="5"></label>
+      <div class="field"><span>Plan for the next</span>
+        <div class="seg" id="p_h" role="radiogroup" aria-label="Planning window"><button type="button" data-v="7">7 days</button><button type="button" data-v="14">14 days</button><button type="button" data-v="30">30 days</button></div></div>
+    </div>
+    <div id="planSummary" class="plansum"></div>
+    <div class="panel"><h2>Revise today</h2><div id="planList" class="planlist"></div></div>
+    <div class="panel"><div class="rowhead"><h2>When each concept becomes risky</h2></div><p class="muted small">Based on the day each concept passes a 50% chance of being forgotten if you do nothing.</p><div id="lanes" class="lanes"></div></div>
+    <div class="actions"><button id="dlPlan" class="btn">Download plan (CSV)</button><button id="printPlan" class="btn ghost">Print</button></div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="tab-model" class="tabpane" hidden>
+    <div class="hero single"><div><h1>How well does Mindra predict forgetting?</h1><p class="lede" id="modelSub"></p></div></div>
+    <div id="modelBody"></div>
+  </section>
+</main>
+
+<dialog id="uploadDlg">
+  <form method="dialog" class="dlg">
+    <h2>Use your own data</h2>
+    <p>Upload a CSV with one row per concept you have studied. Only <b>days_since_learning</b> is required; the more columns you add, the better the prediction.</p>
+    <ul class="cols small">
+      <li><b>concept_name</b>, <b>subject</b> – labels for the map</li>
+      <li><b>avg_score</b> – 0 to 1 or 0 to 100</li>
+      <li><b>n_revisions</b>, <b>days_since_last_revision</b></li>
+      <li><b>difficulty_level</b> – Easy, Medium or Hard</li>
+      <li><b>study_mode</b> – Practice, Video or Reading</li>
+      <li><b>n_attempts</b>, <b>hint_count</b></li>
+    </ul>
+    <p><a href="/api/template.csv">Download a template</a></p>
+    <input id="fileIn" type="file" accept=".csv,text/csv">
+    <p id="upErr" class="err" role="alert"></p>
+    <div class="actions"><button value="cancel" class="btn ghost">Cancel</button><button id="upGo" type="button" class="btn">Score my data</button></div>
+  </form>
+</dialog>
+
+<footer class="foot muted small">
+  Mindra is trained on a <b>simulated</b> dataset that mirrors ASSISTments/EdNet-style logs (650 students × 30 programming concepts). Predictions describe that data, not real students. Demo learners were held out from training.
+</footer>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
