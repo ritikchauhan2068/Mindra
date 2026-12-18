@@ -1,0 +1,13 @@
+__pycache__/
+.pytest_cache/
+.github/
+docs/
+legacy/
+notebooks/
+outputs/
+tests/
+Dockerfile
+LICENSE
+README.md
+pytest.ini
+scripts/

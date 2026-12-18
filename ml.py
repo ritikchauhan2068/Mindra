@@ -1,5 +1,5 @@
 """Mindra ML core: reproduces the notebook pipeline (Steps 5-12) and serves predictions."""
-import json, os, warnings
+import json, os, tempfile, warnings
 import numpy as np
 import pandas as pd
 import joblib
@@ -18,7 +18,11 @@ from sklearn.metrics import (accuracy_score, precision_score, recall_score, f1_s
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data", "forgetting_dataset.csv")
-MODEL_PATH = os.path.join(HERE, "model", "mindra_model.joblib")
+MODEL_DIR = os.path.join(HERE, "model")
+MODEL_PATH = os.path.join(MODEL_DIR, "mindra_model.joblib")
+HELDOUT_PATH = os.path.join(MODEL_DIR, "heldout_records.csv")
+TMP_MODEL_DIR = os.path.join(tempfile.gettempdir(), "mindra_model")
+N_JOBS = 1 if os.environ.get("VERCEL") else 2
 SEED = 42
 
 TARGET = "forgotten"
@@ -107,7 +111,7 @@ def train(verbose=True):
         "Logistic Regression": Pipeline([("prep", make_preprocessor(True)),
                                          ("clf", LogisticRegression(C=10, max_iter=2000, random_state=SEED))]),
         "Random Forest": Pipeline([("prep", make_preprocessor(False)),
-                                   ("clf", RandomForestClassifier(n_jobs=2, random_state=SEED, **RF_PARAMS))]),
+                                   ("clf", RandomForestClassifier(n_jobs=N_JOBS, random_state=SEED, **RF_PARAMS))]),
         "Gradient Boosting": Pipeline([("prep", make_preprocessor(False)),
                                        ("clf", HistGradientBoostingClassifier(random_state=SEED, **GB_PARAMS))]),
     }
@@ -121,7 +125,7 @@ def train(verbose=True):
     final = models["Gradient Boosting"]
     p = final.predict_proba(Xte)[:, 1]
     cm = confusion_matrix(yte, (p >= .5).astype(int))
-    perm = permutation_importance(final, Xte, yte, scoring="roc_auc", n_repeats=8, random_state=SEED, n_jobs=2)
+    perm = permutation_importance(final, Xte, yte, scoring="roc_auc", n_repeats=8, random_state=SEED, n_jobs=N_JOBS)
     imp = sorted(zip(Xte.columns, perm.importances_mean), key=lambda t: -t[1])[:10]
     frac, mean_p = calibration_curve(yte, p, n_bins=10, strategy="quantile")
 
@@ -165,33 +169,54 @@ def train(verbose=True):
         topk=topk, targets=dict(auc=.80, recall=.75, f1=.75), ci=ci, one_feature_auc=round(one_feat_auc, 3))
     import sklearn
     bundle = dict(sklearn_version=sklearn.__version__, model=final, caps=caps, defaults=defaults, concepts=concepts, test_students=test_students, info=info)
-    os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
-    joblib.dump(bundle, MODEL_PATH)
-    # keep the held-out learner records for the demo learners
-    fe.iloc[te].drop(columns=["score_gain"]).to_csv(os.path.join(HERE, "model", "heldout_records.csv"), index=False)
+    heldout_df = fe.iloc[te].drop(columns=["score_gain"])
+    try:
+        _save_artifacts(MODEL_DIR, bundle, heldout_df)
+    except OSError:
+        _save_artifacts(TMP_MODEL_DIR, bundle, heldout_df)
     log("saved model bundle")
     return bundle
 
 
+def _save_artifacts(out_dir, bundle, heldout_df):
+    os.makedirs(out_dir, exist_ok=True)
+    joblib.dump(bundle, os.path.join(out_dir, "mindra_model.joblib"))
+    heldout_df.to_csv(os.path.join(out_dir, "heldout_records.csv"), index=False)
+
+
+def _load_bundle(path, heldout_path):
+    if not (os.path.exists(path) and os.path.exists(heldout_path)):
+        return None
+    try:
+        b = joblib.load(path)
+        import sklearn
+        if b.get("sklearn_version") != sklearn.__version__:
+            print("scikit-learn version differs from the saved model - retraining for this environment...")
+            return None
+        return b
+    except Exception:
+        return None
+
+
 class Mindra:
     def __init__(self):
-        b = None
-        if os.path.exists(MODEL_PATH):
-            try:
-                b = joblib.load(MODEL_PATH)
-                import sklearn
-                if b.get("sklearn_version") != sklearn.__version__:
-                    print("scikit-learn version differs from the saved model - retraining for this environment...")
-                    b = None
-            except Exception:
-                b = None
+        heldout_path = HELDOUT_PATH
+        b = _load_bundle(MODEL_PATH, HELDOUT_PATH)
+        if b is None:
+            tmp_model = os.path.join(TMP_MODEL_DIR, "mindra_model.joblib")
+            tmp_heldout = os.path.join(TMP_MODEL_DIR, "heldout_records.csv")
+            b = _load_bundle(tmp_model, tmp_heldout)
+            if b is not None:
+                heldout_path = tmp_heldout
         if b is None:
             print("Training the model (about 10-20 seconds)...")
             b = train()
+            if _load_bundle(MODEL_PATH, HELDOUT_PATH) is None:
+                heldout_path = os.path.join(TMP_MODEL_DIR, "heldout_records.csv")
         self.model, self.caps, self.defaults = b["model"], b["caps"], b["defaults"]
         self.concepts, self.test_students, self.info = b["concepts"], b["test_students"], b["info"]
         self.concept_by_id = {c["concept_id"]: c for c in self.concepts}
-        self.heldout = pd.read_csv(os.path.join(HERE, "model", "heldout_records.csv"))
+        self.heldout = pd.read_csv(heldout_path)
 
     # ---------- helpers ----------
     def prepare(self, df):
